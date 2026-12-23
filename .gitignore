@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+output/
+work/
+*.mp4
+*.mov
+*.webm
+*.srt
+*.log
+.DS_Store

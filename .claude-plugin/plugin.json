@@ -1,0 +1,8 @@
+{
+  "name": "Qwenton-Reels",
+  "version": "0.1.0",
+  "description": "A five-agent pipeline for researched, code-rendered, quality-checked Instagram Reels.",
+  "author": { "name": "Netik Talreja" },
+  "license": "MIT",
+  "repository": "https://github.com/naitik99045/reel-making-agents"
+}

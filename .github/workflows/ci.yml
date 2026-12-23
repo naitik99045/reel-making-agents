@@ -1,0 +1,21 @@
+name: validate-qwenton-reels
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate agent definitions
+        run: |
+          for file in agents/*.md; do
+            bash skills/validate-agent.sh "$file"
+          done
+      - name: Python syntax check
+        run: python3 -m py_compile scripts/reel_pipeline.py
