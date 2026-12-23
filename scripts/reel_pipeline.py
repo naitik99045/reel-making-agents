@@ -2,21 +2,16 @@
 """Qwenton-Reels deterministic pipeline helpers.
 
 The renderer uses FFmpeg filter graphs and generated text files. No video model or
-third-party Python package is required. Publishing is guarded and defaults to dry-run.
+third-party Python package is required.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
-import sys
-import time
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
 W, H, FPS = 1080, 1920, 30
@@ -70,7 +65,7 @@ def init_project(topic: str, workdir: Path) -> None:
         "caption_angle": "A practical takeaway from the story.",
         "call_to_action": "Follow for the next episode.",
         "sources": [],
-        "assumptions": ["This is a starter template; research must replace placeholders before publishing."],
+        "assumptions": ["This is a starter template; research must replace placeholders before delivery."],
         "rights_notes": "Use only owned, licensed, or procedurally generated assets.",
         "next_episode_idea": "Test the takeaway on a different example.",
     }
@@ -88,7 +83,7 @@ def init_project(topic: str, workdir: Path) -> None:
         ],
     }
     write_json(workdir / "story.json", story)
-    (workdir / "story.md").write_text(f"# {topic}\n\nStarter project created by Qwenton-Reels. Replace placeholders with researched claims before publishing.\n", encoding="utf-8")
+    (workdir / "story.md").write_text(f"# {topic}\n\nStarter project created by Qwenton-Reels. Replace placeholders with researched claims before delivery.\n", encoding="utf-8")
     write_json(workdir / "manifest.json", manifest)
     (workdir / "scene_notes.md").write_text("Starter manifest. The scene-engineer should refine this after research.\n", encoding="utf-8")
     print(f"Initialized {workdir}")
@@ -227,68 +222,17 @@ def qa(workdir: Path) -> None:
     if not report_ok:
         defects.append({"severity": "medium", "check": "render report", "evidence": report, "fix": "resolve renderer warnings"})
     status = "PASS" if not defects else "FAIL"
-    qa_report = {"status": status, "checks": checks, "defects": defects, "evidence": {"video": str(video), "manifest": str(workdir / "manifest.json")}, "revision_required": bool(defects), "next_action": "release/publish" if status == "PASS" else "scene-engineer"}
+    qa_report = {"status": status, "checks": checks, "defects": defects, "evidence": {"video": str(video), "manifest": str(workdir / "manifest.json")}, "revision_required": bool(defects), "next_action": "release" if status == "PASS" else "scene-engineer"}
     write_json(workdir / "qa_report.json", qa_report)
     lines = [f"# QA: {status}", "", *[f"- {c['name']}: {c['status']}" for c in checks], ""]
     if defects:
         lines += ["## Defects", *[f"- **{d['severity']}** {d['check']}: {d['evidence']} — fix: {d['fix']}" for d in defects]]
     else:
-        lines.append("All automated release gates passed. Review sampled frames before publishing.")
+        lines.append("All automated release gates passed. Review sampled frames before delivery.")
     (workdir / "qa_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps(qa_report, indent=2))
     if status != "PASS":
         raise SystemExit(2)
-
-
-def graph_request(url: str, params: dict, token: str) -> dict:
-    body = urllib.parse.urlencode({**params, "access_token": token}).encode()
-    request = urllib.request.Request(url, data=body, method="POST")
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode())
-
-
-def publish(workdir: Path, dry_run: bool) -> None:
-    qa_report = read_json(workdir / "qa_report.json")
-    if qa_report.get("status") != "PASS":
-        raise SystemExit("Refusing to publish: qa_report.json is not PASS")
-    video = workdir / "render.mp4"
-    if not video.exists():
-        raise SystemExit("Refusing to publish: render.mp4 is missing")
-    story = read_json(workdir / "story.json") if (workdir / "story.json").exists() else {}
-    caption = story.get("caption_angle", "A practical idea, explained clearly.") + "\n\n" + story.get("call_to_action", "Follow for the next episode.")
-    hashtags = ["#business", "#founders", "#startups", "#buildinpublic", "#reels"]
-    payload = {"account_id": os.getenv("INSTAGRAM_USER_ID", "not-configured"), "video_sha256": sha256(video), "caption": caption, "keywords": ["business", "startup", "founder", "strategy"], "hashtags": hashtags, "alt_text": story.get("title", "Educational business Reel"), "publish_mode": "dry-run" if dry_run else "live", "confirmation_required": os.getenv("REQUIRE_PUBLISH_CONFIRMATION", "true").lower() == "true", "status": "READY"}
-    write_json(workdir / "publish_payload.json", payload)
-    if dry_run:
-        print(json.dumps(payload, indent=2))
-        return
-    if os.getenv("INSTAGRAM_PUBLISH_ENABLED", "false").lower() != "true":
-        raise SystemExit("Publishing is disabled. Set INSTAGRAM_PUBLISH_ENABLED=true only after reviewing the dry-run payload.")
-    if os.getenv("REQUIRE_PUBLISH_CONFIRMATION", "true").lower() == "true" and os.getenv("QWENTON_PUBLISH_CONFIRM", "").lower() != "yes":
-        raise SystemExit("Publishing requires QWENTON_PUBLISH_CONFIRM=yes after reviewing publish_payload.json")
-    token = os.getenv("INSTAGRAM_ACCESS_TOKEN")
-    user_id = os.getenv("INSTAGRAM_USER_ID")
-    video_url = os.getenv("INSTAGRAM_VIDEO_URL")
-    if not token or not user_id or not video_url:
-        raise SystemExit("Live publishing requires INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_USER_ID, and a public INSTAGRAM_VIDEO_URL")
-    graph = "https://graph.facebook.com/v24.0"
-    container = graph_request(f"{graph}/{user_id}/media", {"media_type": "REELS", "video_url": video_url, "caption": caption}, token)
-    creation_id = container.get("id")
-    if not creation_id:
-        raise SystemExit(f"Instagram container creation failed: {container}")
-    for _ in range(12):
-        time.sleep(5)
-        request = urllib.request.Request(f"{graph}/{creation_id}?fields=status_code,status&access_token={urllib.parse.quote(token)}")
-        with urllib.request.urlopen(request, timeout=30) as response:
-            status = json.loads(response.read().decode())
-        if status.get("status_code") == "FINISHED":
-            break
-        if status.get("status_code") in {"ERROR", "EXPIRED"}:
-            raise SystemExit(f"Instagram processing failed: {status}")
-    published = graph_request(f"{graph}/{user_id}/media_publish", {"creation_id": creation_id}, token)
-    payload.update({"status": "PUBLISHED", "container_id": creation_id, "publish_response": published})
-    write_json(workdir / "publish_payload.json", payload)
-    print(json.dumps(payload, indent=2))
 
 
 def main() -> int:
@@ -297,7 +241,6 @@ def main() -> int:
     init = sub.add_parser("init"); init.add_argument("--topic", required=True); init.add_argument("--workdir", default=None)
     for name in ("render", "qa"):
         cmd = sub.add_parser(name); cmd.add_argument("--workdir", required=True)
-    pub = sub.add_parser("publish"); pub.add_argument("--workdir", required=True); pub.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if args.command == "init":
         workdir = Path(args.workdir) if args.workdir else ROOT / "work" / slugify(args.topic)
@@ -306,8 +249,6 @@ def main() -> int:
         render(Path(args.workdir))
     elif args.command == "qa":
         qa(Path(args.workdir))
-    elif args.command == "publish":
-        publish(Path(args.workdir), args.dry_run)
     return 0
 
 

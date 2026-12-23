@@ -1,14 +1,13 @@
 # Qwenton-Reels
 
-Qwenton-Reels is a Claude/Antigravity-style plugin that turns a topic or business brief into an original, code-rendered Instagram Reel through a five-agent workflow. It is designed for 2D and 2.5D motion graphics generated from scene data and FFmpeg—not video-generation tokens.
+Qwenton-Reels is a Claude/Antigravity-style plugin that turns a topic or business brief into an original, code-rendered and quality-checked short-form video through a four-agent workflow. It is designed for 2D and 2.5D motion graphics generated from scene data and FFmpeg—not video-generation tokens.
 
 ## Agent team
 
 1. **story-researcher** — researches the brief, evaluates source quality, develops a hook and narrative arc, and writes a source-aware story package.
 2. **scene-engineer** — translates the story into a deterministic scene manifest with timing, typography, visual primitives, voiceover/caption text, and safe-area constraints.
-3. **render-operator** — validates the manifest and renders a vertical MP4, SRT captions, contact sheet, and machine-readable report.
+3. **render-operator** — validates the manifest and renders a vertical MP4, SRT captions, and machine-readable report.
 4. **visual-qa** — checks dimensions, duration, scene coverage, text safety, contrast, caption timing, and render evidence; sends precise fixes back to scene-engineer.
-5. **instagram-publisher** — prepares metadata and, only after explicit user confirmation, publishes through the official Instagram Graph API.
 
 ## Install
 
@@ -37,23 +36,13 @@ Or use the helpers directly:
 python3 scripts/reel_pipeline.py init --topic "How a bootstrapped company found product-market fit"
 python3 scripts/reel_pipeline.py render --workdir work/how-a-bootstrapped-company-found-product-market-fit
 python3 scripts/reel_pipeline.py qa --workdir work/how-a-bootstrapped-company-found-product-market-fit
-python3 scripts/reel_pipeline.py publish --workdir work/how-a-bootstrapped-company-found-product-market-fit --dry-run
 ```
 
 The `init` command creates a project template. The scene engineer should replace `manifest.json` with a researched, fact-checked scene plan before rendering.
 
-## Instagram publishing
+## Workflow outputs
 
-Publishing is intentionally disabled by default. For a professional Instagram account connected to a Facebook Page, configure the official Graph API values in a local `.env` or shell environment. Never commit them:
-
-```bash
-export INSTAGRAM_ACCESS_TOKEN='...'
-export INSTAGRAM_USER_ID='...'
-export INSTAGRAM_PUBLISH_ENABLED=false
-export REQUIRE_PUBLISH_CONFIRMATION=true
-```
-
-The publisher supports a dry-run metadata package and a guarded two-step Reels upload flow. It refuses to publish if QA is not `PASS`, credentials are absent, the feature flag is false, or confirmation is not supplied. Check current Meta API requirements and account eligibility before enabling it.
+Each project produces a story package, scene manifest, rendered `render.mp4`, `captions.srt`, `render_report.json`, and `qa_report.json`. If QA fails, the visual-qa agent returns concrete scene-level fixes for scene-engineer and the manifest can be rendered again.
 
 ## Originality and rights
 
